@@ -1,0 +1,76 @@
+# Chat UI: static page served by unprivileged nginx. Not exposed; open it with
+#   kubectl -n chat-ui port-forward svc/chat-ui 8080:8080   ->  http://localhost:8080
+# The page also needs port-forwards to Keycloak (8180), the agent backend
+# (18100) and the gateway's UI API (18081).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chat-ui
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: chat-ui
+  namespace: chat-ui
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: chat-ui
+  namespace: chat-ui
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: chat-ui
+  template:
+    metadata:
+      labels:
+        app: chat-ui
+    spec:
+      serviceAccountName: chat-ui
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: nginx
+          image: docker.io/local/chat-ui:dev
+          imagePullPolicy: Never
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: chat-ui
+  namespace: chat-ui
+spec:
+  type: ClusterIP
+  selector:
+    app: chat-ui
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

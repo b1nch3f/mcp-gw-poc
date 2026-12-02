@@ -1,0 +1,35 @@
+[project]
+name = "agent-backend"
+version = "0.1.0"
+description = "LangGraph chat agent backend for the MCP gateway PoC (Claude Haiku 5.5 via the Anthropic SDK)"
+readme = "README.md"
+authors = [
+    { name = "b1nch3f", email = "shankar.ray030@gmail.com" }
+]
+requires-python = ">=3.12"
+dependencies = [
+    "anthropic>=2.16,<3",
+    "fastapi>=0.165",
+    "httpx>=0.29",
+    "langgraph>=1.2,<2",
+    "pyjwt[crypto]>=2.15",
+    "uvicorn>=0.55",
+]
+
+[project.scripts]
+agent-backend = "agent_backend:main"
+
+[build-system]
+requires = ["uv_build>=0.13.9,<0.14.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+pythonpath = ["src"]

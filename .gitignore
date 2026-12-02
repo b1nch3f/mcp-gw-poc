@@ -1,0 +1,10 @@
+# Build output and caches
+target/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Secrets (also ignored in their own folders)
+.env
+router-sim/dev-keys/driver_ed25519

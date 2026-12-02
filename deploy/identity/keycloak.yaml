@@ -1,0 +1,105 @@
+# Keycloak: stand-in for Microsoft Entra ID in the PoC. Development mode only:
+# fixed passwords, in-memory-style file database, plain HTTP.
+#
+# Not exposed outside the cluster. For the browser:
+#   kubectl -n identity-dev port-forward svc/keycloak 8180:8080
+# Tokens always carry the issuer http://localhost:8180/realms/poc, whichever
+# address was used to get them. In-cluster services reach Keycloak at
+# http://keycloak.identity-dev.svc.cluster.local:8080.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: identity-dev
+  labels:
+    istio-injection: enabled
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: keycloak-admin
+  namespace: identity-dev
+type: Opaque
+stringData:
+  KC_BOOTSTRAP_ADMIN_USERNAME: admin
+  KC_BOOTSTRAP_ADMIN_PASSWORD: admin-dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: identity-dev
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: keycloak
+  template:
+    metadata:
+      labels:
+        app: keycloak
+    spec:
+      serviceAccountName: keycloak
+      securityContext:
+        runAsNonRoot: true
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.8.2
+          args:
+            - start-dev
+            - --import-realm
+            - --hostname=http://localhost:8180
+            - --hostname-backchannel-dynamic=true
+            - --health-enabled=true
+            - --http-port=8080
+          envFrom:
+            - secretRef:
+                name: keycloak-admin
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9000
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: 9000
+            periodSeconds: 5
+            failureThreshold: 60
+          resources:
+            requests:
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: realm
+              mountPath: /opt/keycloak/data/import
+              readOnly: true
+      volumes:
+        - name: realm
+          configMap:
+            name: keycloak-realm
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: keycloak
+  namespace: identity-dev
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: identity-dev
+spec:
+  type: ClusterIP
+  selector:
+    app: keycloak
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080

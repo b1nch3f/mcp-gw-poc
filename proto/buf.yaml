@@ -1,0 +1,12 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use: [STANDARD]
+  except:
+    # Every action returns the same OperationResult on purpose, so the MCP
+    # gateway can handle any action without knowing how BFA runs it
+    # (bfa.design.md §5).
+    - RPC_REQUEST_RESPONSE_UNIQUE
+    - RPC_RESPONSE_STANDARD_NAME
+    - SERVICE_SUFFIX

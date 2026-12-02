@@ -1,0 +1,129 @@
+# The chat agent backend. In the PoC, the `agents` namespace stands in for the
+# separate, untrusted agent cluster (agent_architecture.design.md §1).
+#
+# Its sidecars may reach only: the Istio ingress (the gateway's MCP endpoint),
+# Keycloak (token checks and exchange), and api.anthropic.com. Nothing else in
+# the cluster is visible to them.
+#
+# Secrets (created separately):
+#   kubectl -n agents create secret generic anthropic-api-key --from-env-file=agent/.env
+#   kubectl -n agents create secret generic agent-backend --from-literal=AGENT_CLIENT_SECRET=agent-backend-dev-secret
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agents
+  labels:
+    istio-injection: enabled
+---
+apiVersion: networking.istio.io/v1
+kind: ServiceEntry
+metadata:
+  name: anthropic-api
+  namespace: agents
+spec:
+  exportTo: ["."]
+  hosts: ["api.anthropic.com"]
+  location: MESH_EXTERNAL
+  resolution: DNS
+  ports:
+    - number: 443
+      name: tls
+      protocol: TLS
+---
+apiVersion: networking.istio.io/v1
+kind: Sidecar
+metadata:
+  name: default
+  namespace: agents
+spec:
+  outboundTrafficPolicy:
+    mode: REGISTRY_ONLY
+  egress:
+    - hosts:
+        - "./api.anthropic.com"
+        - "istio-system/istio-ingressgateway.istio-system.svc.cluster.local"
+        - "identity-dev/keycloak.identity-dev.svc.cluster.local"
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: agent-backend
+  namespace: agents
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: agent-backend
+  namespace: agents
+spec:
+  replicas: 1  # conversations are kept in memory (PoC)
+  selector:
+    matchLabels:
+      app: agent-backend
+  template:
+    metadata:
+      labels:
+        app: agent-backend
+    spec:
+      serviceAccountName: agent-backend
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: agent-backend
+          image: docker.io/local/agent-backend:dev
+          imagePullPolicy: Never
+          envFrom:
+            - secretRef:
+                name: anthropic-api-key
+            - secretRef:
+                name: agent-backend
+          env:
+            - name: AGENT_OIDC_ISSUER
+              value: http://localhost:8180/realms/poc
+            - name: AGENT_KEYCLOAK_URL
+              value: http://keycloak.identity-dev.svc.cluster.local:8080/realms/poc
+            - name: AGENT_GATEWAY_URL
+              value: http://istio-ingressgateway.istio-system.svc.cluster.local
+            - name: AGENT_ALLOWED_ORIGIN
+              value: http://localhost:8080
+            - name: AGENT_MODEL
+              value: claude-haiku-5-5
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: agent-backend
+  namespace: agents
+spec:
+  type: ClusterIP
+  selector:
+    app: agent-backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000

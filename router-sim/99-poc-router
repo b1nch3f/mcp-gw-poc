@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs once at first boot (OpenWrt uci-defaults).
+# Key-based SSH only: the device driver's public key is in
+# /etc/dropbear/authorized_keys. No password logins.
+uci set dropbear.@dropbear[0].PasswordAuth='off'
+uci set dropbear.@dropbear[0].RootPasswordAuth='off'
+uci commit dropbear
+exit 0

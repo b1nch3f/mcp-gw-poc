@@ -1,0 +1,95 @@
+# BFA: gRPC on 9090. Only the devices MCP server may call it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: bfa
+  namespace: bfa
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: bfa
+  namespace: bfa
+type: Opaque
+stringData:
+  BFA_DATABASE_URL: postgres://bfa:bfa-dev@bfa-postgres.bfa.svc.cluster.local:5432/bfa
+  BFA_REDIS_PASSWORD: valkey-dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bfa
+  namespace: bfa
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: bfa
+  template:
+    metadata:
+      labels:
+        app: bfa
+    spec:
+      serviceAccountName: bfa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: bfa
+          image: docker.io/local/bfa:dev
+          imagePullPolicy: Never
+          envFrom:
+            - secretRef:
+                name: bfa
+          env:
+            - name: BFA_LISTEN
+              value: ":9090"
+            - name: BFA_REDIS_ADDR
+              value: valkey.bfa.svc.cluster.local:6379
+          ports:
+            - name: grpc
+              containerPort: 9090
+          readinessProbe:
+            grpc:
+              port: 9090
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bfa
+  namespace: bfa
+spec:
+  type: ClusterIP
+  selector:
+    app: bfa
+  ports:
+    - name: grpc-bfa
+      port: 9090
+      targetPort: 9090
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: bfa
+  namespace: bfa
+spec:
+  selector:
+    matchLabels:
+      app: bfa
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/mcp-servers/sa/devices-mcp"]

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Network Ops Chat</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <h1>Network Ops Chat</h1>
+    <div class="who">
+      <span id="who">Signing in…</span>
+      <button id="new-chat" type="button" class="secondary">New chat</button>
+      <button id="enrol-open" type="button" class="secondary">Register passkey</button>
+      <button id="signout" type="button" class="secondary">Sign out</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="log" aria-live="polite"></section>
+
+    <!-- Drawn only from the MCP gateway's stored request, never from the agent. -->
+    <section id="card" class="card" hidden>
+      <div class="card-title">Confirm this action</div>
+      <p class="card-sub">Check every value. Your passkey will sign exactly this request.</p>
+      <dl id="card-fields"></dl>
+      <p id="card-notice" class="notice" hidden></p>
+      <div class="card-actions">
+        <button id="confirm" type="button">Confirm with passkey</button>
+        <button id="reject" type="button" class="danger">Reject</button>
+      </div>
+      <p class="card-from">From the MCP gateway · request <code id="card-id"></code></p>
+    </section>
+
+    <p id="status" class="status" hidden></p>
+
+    <form id="composer">
+      <input id="text" autocomplete="off" maxlength="4000" placeholder="Ask about a router, e.g. “What's the status of R1?”" required>
+      <button type="submit">Send</button>
+    </form>
+  </main>
+
+  <dialog id="enrol">
+    <form id="enrol-form" method="dialog">
+      <h2>Register a passkey</h2>
+      <p>Enter the one-time code a user admin gave you. Codes expire after 15 minutes.</p>
+      <input id="enrol-code" autocomplete="off" placeholder="ABCD-EFGH-IJKL-MNOP" required>
+      <p id="enrol-msg" class="notice" hidden></p>
+      <div class="card-actions">
+        <button id="enrol-go" type="submit">Create passkey</button>
+        <button id="enrol-close" type="button" class="secondary">Close</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

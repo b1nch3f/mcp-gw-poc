@@ -1,0 +1,96 @@
+# Devices MCP server (FastMCP) on 8000, path /mcp. Only the MCP gateway may
+# call it, which is why it can trust the gateway's _meta fields.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mcp-servers
+  labels:
+    istio-injection: enabled
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: devices-mcp
+  namespace: mcp-servers
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: devices-mcp
+  namespace: mcp-servers
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: devices-mcp
+  template:
+    metadata:
+      labels:
+        app: devices-mcp
+    spec:
+      serviceAccountName: devices-mcp
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: devices-mcp
+          image: docker.io/local/devices-mcp:dev
+          imagePullPolicy: Never
+          env:
+            - name: BFA_ADDR
+              value: bfa.bfa.svc.cluster.local:9090
+            - name: MCP_ALLOWED_HOSTS
+              value: devices-mcp.mcp-servers.svc.cluster.local:8000,devices-mcp.mcp-servers.svc.cluster.local,localhost:8000,127.0.0.1:8000
+          ports:
+            - name: http
+              containerPort: 8000
+          readinessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: devices-mcp
+  namespace: mcp-servers
+spec:
+  type: ClusterIP
+  selector:
+    app: devices-mcp
+  ports:
+    - name: http-mcp
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: devices-mcp
+  namespace: mcp-servers
+spec:
+  selector:
+    matchLabels:
+      app: devices-mcp
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/mcp-gateway/sa/mcp-gateway"]

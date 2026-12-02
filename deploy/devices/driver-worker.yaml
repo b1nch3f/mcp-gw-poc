@@ -1,0 +1,168 @@
+# Device driver (Rust) and reboot worker (Go), both internal to BFA.
+# Only the reboot worker may call the driver; only the driver may reach the
+# routers (see routers.yaml). The worker reads BFA's queue and database.
+#
+# The driver's SSH key secret is created separately:
+#   kubectl -n bfa create secret generic device-driver-ssh \
+#     --from-file=driver_ed25519=router-sim/dev-keys/driver_ed25519
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: device-driver
+  namespace: bfa
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: device-driver
+  namespace: bfa
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: device-driver
+  template:
+    metadata:
+      labels:
+        app: device-driver
+    spec:
+      serviceAccountName: device-driver
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: device-driver
+          image: docker.io/local/device-driver:dev
+          imagePullPolicy: Never
+          env:
+            - name: DRIVER_LISTEN
+              value: 0.0.0.0:8090
+            - name: DRIVER_SSH_KEY
+              value: /etc/device-driver/driver_ed25519
+            - name: DRIVER_DEVICES
+              value: R1=router-0.router.routers.svc.cluster.local:2222,R2=router-1.router.routers.svc.cluster.local:2222,R3=router-2.router.routers.svc.cluster.local:2222
+          ports:
+            - name: http
+              containerPort: 8090
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: 8090
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: ssh
+              mountPath: /etc/device-driver
+              readOnly: true
+      volumes:
+        - name: ssh
+          secret:
+            secretName: device-driver-ssh
+            defaultMode: 0440
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: device-driver
+  namespace: bfa
+spec:
+  type: ClusterIP
+  selector:
+    app: device-driver
+  ports:
+    - name: http-driver
+      port: 8090
+      targetPort: 8090
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: device-driver
+  namespace: bfa
+spec:
+  selector:
+    matchLabels:
+      app: device-driver
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals: ["cluster.local/ns/bfa/sa/reboot-worker"]
+      to:
+        - operation:
+            ports: ["8090"]
+            paths: ["/v1/devices/*", "/healthz"]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: reboot-worker
+  namespace: bfa
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: reboot-worker
+  namespace: bfa
+type: Opaque
+stringData:
+  WORKER_DATABASE_URL: postgres://bfa:bfa-dev@bfa-postgres.bfa.svc.cluster.local:5432/bfa
+  WORKER_REDIS_PASSWORD: valkey-dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: reboot-worker
+  namespace: bfa
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: reboot-worker
+  template:
+    metadata:
+      labels:
+        app: reboot-worker
+    spec:
+      serviceAccountName: reboot-worker
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: reboot-worker
+          image: docker.io/local/reboot-worker:dev
+          imagePullPolicy: Never
+          envFrom:
+            - secretRef:
+                name: reboot-worker
+          env:
+            - name: WORKER_REDIS_ADDR
+              value: valkey.bfa.svc.cluster.local:6379
+            - name: WORKER_DRIVER_URL
+              value: http://device-driver.bfa.svc.cluster.local:8090
+            - name: WORKER_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

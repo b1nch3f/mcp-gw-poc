@@ -1,0 +1,30 @@
+* { box-sizing: border-box; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; background: #f5f6f8; color: #1d2330; }
+header { display: flex; justify-content: space-between; align-items: center; padding: 12px 20px; background: #1d2330; color: #fff; }
+header h1 { font-size: 17px; margin: 0; }
+.who { display: flex; gap: 8px; align-items: center; }
+main { max-width: 760px; margin: 0 auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-height: calc(100vh - 60px); }
+#log { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.msg { padding: 10px 14px; border-radius: 10px; max-width: 85%; white-space: pre-wrap; word-wrap: break-word; }
+.msg.user { align-self: flex-end; background: #2d5bd7; color: #fff; }
+.msg.assistant { align-self: flex-start; background: #fff; border: 1px solid #dde1e8; }
+.msg.event { align-self: center; background: none; color: #667085; font-size: 13px; padding: 2px; }
+.msg.notice { align-self: center; background: #fff4e5; color: #8a4b00; }
+.card { background: #fff; border: 2px solid #b54708; border-radius: 12px; padding: 16px; }
+.card-title { font-weight: 700; font-size: 17px; color: #b54708; }
+.card-sub { margin: 4px 0 12px; color: #475467; }
+.card dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 12px; }
+.card dt { color: #667085; }
+.card dd { margin: 0; font-family: ui-monospace, monospace; font-weight: 600; word-break: break-all; }
+.card-actions { display: flex; gap: 8px; }
+.card-from { margin: 12px 0 0; font-size: 12px; color: #667085; }
+.status { color: #475467; font-style: italic; margin: 0; }
+.notice { color: #8a4b00; }
+form#composer { display: flex; gap: 8px; }
+input { flex: 1; padding: 10px 12px; border: 1px solid #c8ceda; border-radius: 8px; font: inherit; }
+button { padding: 9px 16px; border: 0; border-radius: 8px; background: #2d5bd7; color: #fff; font: inherit; cursor: pointer; }
+button.secondary { background: #e4e7ee; color: #1d2330; }
+button.danger { background: #fff; color: #b42318; border: 1px solid #b42318; }
+button:disabled { opacity: .5; cursor: default; }
+dialog { border: 0; border-radius: 12px; padding: 20px; width: min(440px, 92vw); }
+dialog input { width: 100%; margin: 8px 0; }

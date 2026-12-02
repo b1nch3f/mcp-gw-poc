@@ -1,0 +1,26 @@
+[
+  {
+    "id": "11111111-0000-4000-8000-00000000a11c",
+    "display_name": "Alice Employee",
+    "role": "EMPLOYEE",
+    "active": true
+  },
+  {
+    "id": "22222222-0000-4000-8000-000000000b0b",
+    "display_name": "Bob Employee",
+    "role": "EMPLOYEE",
+    "active": true
+  },
+  {
+    "id": "33333333-0000-4000-8000-0000000000a1",
+    "display_name": "Uma UserAdmin",
+    "role": "USER_ADMIN",
+    "active": true
+  },
+  {
+    "id": "44444444-0000-4000-8000-0000000000a2",
+    "display_name": "Rick RuleAdmin",
+    "role": "RULE_ADMIN",
+    "active": true
+  }
+]

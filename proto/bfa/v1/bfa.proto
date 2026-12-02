@@ -1,0 +1,56 @@
+// BFA's gRPC interface (bfa.design.md §5). MCP servers are its only clients.
+//
+// Every call carries gRPC metadata set by the MCP server from the MCP
+// gateway's own _meta field:
+//   correlation-id  the gateway's execution_id
+//   approver-id     the employee who confirmed the action, if any
+syntax = "proto3";
+
+package bfa.v1;
+
+option go_package = "poc/proto/gen/go/bfa/v1;bfav1";
+
+service AgentBackend {
+  // Read: a device's current state.
+  rpc GetDevice(GetDeviceRequest) returns (Device);
+  // Action: reboot a device. Returns PROCESSING once the reboot is queued.
+  // Only one reboot per device at a time; a second is rejected as busy.
+  rpc RebootDevice(RebootDeviceRequest) returns (OperationResult);
+  // Status of an action, by correlation ID.
+  rpc GetOperationStatus(GetOperationStatusRequest) returns (OperationResult);
+}
+
+message GetDeviceRequest {
+  string device_id = 1; // ^R[0-9]+$
+}
+
+message Device {
+  string device_id = 1;
+  string name = 2;
+  string site = 3;
+  string status = 4; // online, rebooting, offline
+}
+
+message RebootDeviceRequest {
+  string device_id = 1; // ^R[0-9]+$
+}
+
+message GetOperationStatusRequest {
+  string correlation_id = 1;
+}
+
+// The common reply shape for every action (bfa.design.md §5).
+message OperationResult {
+  enum Status {
+    STATUS_UNSPECIFIED = 0;
+    STATUS_SUCCEEDED = 1;
+    STATUS_FAILED = 2;
+    STATUS_PROCESSING = 3;
+    STATUS_UNKNOWN = 4;
+  }
+  string correlation_id = 1;
+  Status status = 2;
+  string operation = 3;   // for example RebootDevice
+  string resource_id = 4; // for example R1
+  string detail = 5;      // short result or error, no personal data
+}

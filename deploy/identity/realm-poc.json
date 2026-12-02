@@ -1,0 +1,183 @@
+{
+  "realm": "poc",
+  "enabled": true,
+  "displayName": "MCP gateway PoC (stand-in for Entra ID)",
+  "accessTokenLifespan": 300,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "clients": [
+    {
+      "clientId": "chat-ui",
+      "name": "Chat UI",
+      "description": "Employees sign in here (OpenID Connect with PKCE). Its tokens can be used only by the agent backend.",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8080"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience: agent-backend",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "agent-backend",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "agent-backend",
+      "name": "Agent backend",
+      "description": "Exchanges an employee's chat token for a token that works only at the MCP gateway (stands in for Entra's on-behalf-of flow).",
+      "publicClient": false,
+      "secret": "agent-backend-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "attributes": {
+        "standard.token.exchange.enabled": "true"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience: mcp-gateway",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "mcp-gateway",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "mcp-gateway",
+      "name": "MCP gateway",
+      "description": "Audience for agent tokens at the gateway's MCP endpoint. The chat UI and admin API use mcp-gateway-ui instead.",
+      "publicClient": false,
+      "secret": "mcp-gateway-dev-secret",
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    },
+    {
+      "clientId": "gateway-ui",
+      "name": "Chat UI (gateway API)",
+      "description": "The chat UI signs in again silently with this client to call the gateway's UI API. Its tokens never go to the agent backend.",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "implicitFlowEnabled": false,
+      "redirectUris": [
+        "http://localhost:8080/*"
+      ],
+      "webOrigins": [
+        "http://localhost:8080"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:8080/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "audience: mcp-gateway-ui",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "mcp-gateway-ui",
+            "access.token.claim": "true",
+            "id.token.claim": "false"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "mcp-gateway-ui",
+      "name": "MCP gateway UI API",
+      "description": "Audience for tokens the gateway's chat UI and admin API accept.",
+      "publicClient": false,
+      "secret": "mcp-gateway-ui-dev-secret",
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
+    }
+  ],
+  "users": [
+    {
+      "username": "alice",
+      "firstName": "Alice",
+      "lastName": "Employee",
+      "email": "alice@poc.local",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "alice-dev",
+          "temporary": false
+        }
+      ],
+      "id": "11111111-0000-4000-8000-00000000a11c"
+    },
+    {
+      "username": "bob",
+      "firstName": "Bob",
+      "lastName": "Employee",
+      "email": "bob@poc.local",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "bob-dev",
+          "temporary": false
+        }
+      ],
+      "id": "22222222-0000-4000-8000-000000000b0b"
+    },
+    {
+      "username": "uma",
+      "firstName": "Uma",
+      "lastName": "UserAdmin",
+      "email": "uma@poc.local",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "uma-dev",
+          "temporary": false
+        }
+      ],
+      "id": "33333333-0000-4000-8000-0000000000a1"
+    },
+    {
+      "username": "rick",
+      "firstName": "Rick",
+      "lastName": "RuleAdmin",
+      "email": "rick@poc.local",
+      "emailVerified": true,
+      "enabled": true,
+      "credentials": [
+        {
+          "type": "password",
+          "value": "rick-dev",
+          "temporary": false
+        }
+      ],
+      "id": "44444444-0000-4000-8000-0000000000a2"
+    }
+  ]
+}

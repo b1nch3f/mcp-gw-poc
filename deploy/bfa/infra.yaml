@@ -1,0 +1,202 @@
+# BFA's own PostgreSQL and Valkey (Redis-compatible queue). Development
+# settings: fixed passwords in plain text. Only BFA and the reboot worker may
+# reach them.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bfa
+  labels:
+    istio-injection: enabled
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: bfa-postgres
+  namespace: bfa
+type: Opaque
+stringData:
+  POSTGRES_DB: bfa
+  POSTGRES_USER: bfa
+  POSTGRES_PASSWORD: bfa-dev
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bfa-postgres
+  namespace: bfa
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bfa-postgres
+  namespace: bfa
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: bfa-postgres
+  template:
+    metadata:
+      labels:
+        app: bfa-postgres
+    spec:
+      securityContext:
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        runAsNonRoot: true
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: postgres
+          image: docker.io/library/postgres:17-alpine
+          envFrom:
+            - secretRef:
+                name: bfa-postgres
+          env:
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          ports:
+            - containerPort: 5432
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "bfa", "-d", "bfa"]
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: bfa-postgres
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: bfa-postgres
+  namespace: bfa
+spec:
+  type: ClusterIP
+  selector:
+    app: bfa-postgres
+  ports:
+    - name: tcp-postgres
+      port: 5432
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: valkey
+  namespace: bfa
+type: Opaque
+stringData:
+  password: valkey-dev
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+  namespace: bfa
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: valkey
+  template:
+    metadata:
+      labels:
+        app: valkey
+    spec:
+      securityContext:
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        runAsNonRoot: true
+        appArmorProfile:
+          type: Localhost
+          localhostProfile: k3s-container
+      containers:
+        - name: valkey
+          image: docker.io/valkey/valkey:9.2.1-alpine
+          # Append-only file with fsync on every write, so queued jobs survive a restart.
+          command: ["sh", "-c", "exec valkey-server --appendonly yes --appendfsync always --dir /data --requirepass \"$VALKEY_PASSWORD\""]
+          env:
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: valkey
+                  key: password
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            tcpSocket:
+              port: 6379
+            periodSeconds: 5
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+  namespace: bfa
+spec:
+  type: ClusterIP
+  selector:
+    app: valkey
+  ports:
+    - name: tcp-redis
+      port: 6379
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: bfa-postgres
+  namespace: bfa
+spec:
+  selector:
+    matchLabels:
+      app: bfa-postgres
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/bfa/sa/bfa
+              - cluster.local/ns/bfa/sa/reboot-worker
+---
+apiVersion: security.istio.io/v1
+kind: AuthorizationPolicy
+metadata:
+  name: valkey
+  namespace: bfa
+spec:
+  selector:
+    matchLabels:
+      app: valkey
+  action: ALLOW
+  rules:
+    - from:
+        - source:
+            principals:
+              - cluster.local/ns/bfa/sa/bfa
+              - cluster.local/ns/bfa/sa/reboot-worker
